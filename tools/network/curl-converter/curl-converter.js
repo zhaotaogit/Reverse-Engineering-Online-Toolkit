@@ -13,8 +13,8 @@
 
     // CodeMirror 编辑器实例
     let inputEditor = null;
-    let compareEditor1 = null;
-    let compareEditor2 = null;
+    let compareEditors = []; // 多个对比编辑器数组
+    let compareEditorCount = 0; // 编辑器计数器
     let genInputEditor = null;
     let codeOutputEditor = null;
     let exportedCurlEditor = null;
@@ -46,8 +46,8 @@
             } else {
                 // 备用路径检测
                 basePath = '/tools/network/curl-converter/';
-                if (window.REOT?.router?.basePath) {
-                    basePath = window.REOT.router.basePath + basePath;
+                if (window.REOT?.router?.pathPrefix) {
+                    basePath = window.REOT.router.pathPrefix + basePath;
                 }
             }
 
@@ -128,76 +128,87 @@
 
     // ==================== 常量定义 ====================
 
-    // 常见 HTTP 请求头说明
+    // 常见 HTTP 请求头说明 tag: [zh, en], desc: [zh, en]
     const HEADER_DESCRIPTIONS = {
-        'accept': { tag: '内容协商', desc: '指定客户端能够接收的内容类型' },
-        'accept-encoding': { tag: '压缩', desc: '指定客户端支持的压缩编码' },
-        'accept-language': { tag: '国际化', desc: '指定客户端偏好的语言' },
-        'authorization': { tag: '认证', desc: '包含用于验证用户身份的凭据' },
-        'cache-control': { tag: '缓存', desc: '指定请求/响应的缓存机制' },
-        'content-type': { tag: '内容类型', desc: '指定请求体的 MIME 类型' },
-        'content-length': { tag: '内容长度', desc: '请求体的字节长度' },
-        'cookie': { tag: 'Cookie', desc: '发送存储的 Cookie 到服务器' },
-        'host': { tag: '主机', desc: '指定请求的目标主机和端口' },
-        'origin': { tag: '跨域', desc: '标识请求的来源，用于 CORS' },
-        'referer': { tag: '来源', desc: '标识请求的来源页面 URL' },
-        'user-agent': { tag: '客户端', desc: '标识发起请求的客户端信息' },
-        'x-requested-with': { tag: 'AJAX', desc: '标识 AJAX 请求，常用值为 XMLHttpRequest' },
-        'x-csrf-token': { tag: '安全', desc: 'CSRF 防护令牌' },
-        'x-xsrf-token': { tag: '安全', desc: 'XSRF 防护令牌' },
-        'sec-ch-ua': { tag: '客户端提示', desc: '浏览器品牌和版本信息' },
-        'sec-ch-ua-mobile': { tag: '客户端提示', desc: '是否为移动设备' },
-        'sec-ch-ua-platform': { tag: '客户端提示', desc: '操作系统平台' },
-        'sec-fetch-dest': { tag: '安全', desc: '请求的目标类型' },
-        'sec-fetch-mode': { tag: '安全', desc: '请求的模式' },
-        'sec-fetch-site': { tag: '安全', desc: '请求与资源的关系' },
-        'if-none-match': { tag: '缓存', desc: '条件请求，比较 ETag' },
-        'if-modified-since': { tag: '缓存', desc: '条件请求，比较修改时间' },
-        'pragma': { tag: '缓存', desc: 'HTTP/1.0 缓存控制' },
-        'connection': { tag: '连接', desc: '控制网络连接的状态' },
-        'upgrade-insecure-requests': { tag: '安全', desc: '请求升级到 HTTPS' },
-        'dnt': { tag: '隐私', desc: 'Do Not Track 请求' },
-        'x-forwarded-for': { tag: '代理', desc: '标识客户端原始 IP' },
-        'x-real-ip': { tag: '代理', desc: '客户端真实 IP' },
-        'x-api-key': { tag: '认证', desc: 'API 密钥' },
-        'x-auth-token': { tag: '认证', desc: '认证令牌' }
+        'accept': { tag: ['内容协商', 'Content'], desc: ['指定客户端能够接收的内容类型', 'Acceptable content types'] },
+        'accept-encoding': { tag: ['压缩', 'Compress'], desc: ['指定客户端支持的压缩编码', 'Supported compression encodings'] },
+        'accept-language': { tag: ['国际化', 'i18n'], desc: ['指定客户端偏好的语言', 'Preferred language'] },
+        'authorization': { tag: ['认证', 'Auth'], desc: ['包含用于验证用户身份的凭据', 'User authentication credentials'] },
+        'cache-control': { tag: ['缓存', 'Cache'], desc: ['指定请求/响应的缓存机制', 'Request/response caching mechanism'] },
+        'content-type': { tag: ['内容类型', 'Content'], desc: ['指定请求体的 MIME 类型', 'Request body MIME type'] },
+        'content-length': { tag: ['内容长度', 'Length'], desc: ['请求体的字节长度', 'Request body byte length'] },
+        'cookie': { tag: ['Cookie', 'Cookie'], desc: ['发送存储的 Cookie 到服务器', 'Send stored cookies to server'] },
+        'host': { tag: ['主机', 'Host'], desc: ['指定请求的目标主机和端口', 'Target host and port'] },
+        'origin': { tag: ['跨域', 'CORS'], desc: ['标识请求的来源，用于 CORS', 'Request origin for CORS'] },
+        'referer': { tag: ['来源', 'Referer'], desc: ['标识请求的来源页面 URL', 'Referring page URL'] },
+        'user-agent': { tag: ['客户端', 'Client'], desc: ['标识发起请求的客户端信息', 'Client identification'] },
+        'x-requested-with': { tag: ['AJAX', 'AJAX'], desc: ['标识 AJAX 请求，常用值为 XMLHttpRequest', 'Identifies AJAX request'] },
+        'x-csrf-token': { tag: ['安全', 'Security'], desc: ['CSRF 防护令牌', 'CSRF protection token'] },
+        'x-xsrf-token': { tag: ['安全', 'Security'], desc: ['XSRF 防护令牌', 'XSRF protection token'] },
+        'sec-ch-ua': { tag: ['客户端提示', 'Client Hint'], desc: ['浏览器品牌和版本信息', 'Browser brand and version'] },
+        'sec-ch-ua-mobile': { tag: ['客户端提示', 'Client Hint'], desc: ['是否为移动设备', 'Whether mobile device'] },
+        'sec-ch-ua-platform': { tag: ['客户端提示', 'Client Hint'], desc: ['操作系统平台', 'OS platform'] },
+        'sec-fetch-dest': { tag: ['安全', 'Security'], desc: ['请求的目标类型', 'Request destination type'] },
+        'sec-fetch-mode': { tag: ['安全', 'Security'], desc: ['请求的模式', 'Request mode'] },
+        'sec-fetch-site': { tag: ['安全', 'Security'], desc: ['请求与资源的关系', 'Request-resource relationship'] },
+        'if-none-match': { tag: ['缓存', 'Cache'], desc: ['条件请求，比较 ETag', 'Conditional request, compare ETag'] },
+        'if-modified-since': { tag: ['缓存', 'Cache'], desc: ['条件请求，比较修改时间', 'Conditional, compare modified time'] },
+        'pragma': { tag: ['缓存', 'Cache'], desc: ['HTTP/1.0 缓存控制', 'HTTP/1.0 cache control'] },
+        'connection': { tag: ['连接', 'Connection'], desc: ['控制网络连接的状态', 'Network connection state'] },
+        'upgrade-insecure-requests': { tag: ['安全', 'Security'], desc: ['请求升级到 HTTPS', 'Request upgrade to HTTPS'] },
+        'dnt': { tag: ['隐私', 'Privacy'], desc: ['Do Not Track 请求', 'Do Not Track request'] },
+        'x-forwarded-for': { tag: ['代理', 'Proxy'], desc: ['标识客户端原始 IP', 'Client original IP'] },
+        'x-real-ip': { tag: ['代理', 'Proxy'], desc: ['客户端真实 IP', 'Client real IP'] },
+        'x-api-key': { tag: ['认证', 'Auth'], desc: ['API 密钥', 'API key'] },
+        'x-auth-token': { tag: ['认证', 'Auth'], desc: ['认证令牌', 'Auth token'] }
     };
 
-    // 常见查询参数说明
+    function _curlIsEn() {
+        return REOT.i18n?.getLocale?.()?.startsWith('en') || false;
+    }
+
+    function getCurlHeaderInfo(lowerKey) {
+        const info = HEADER_DESCRIPTIONS[lowerKey];
+        if (!info) return { tag: '', desc: '' };
+        const idx = _curlIsEn() ? 1 : 0;
+        return { tag: info.tag[idx], desc: info.desc[idx] };
+    }
+
+    // 常见查询参数说明 [zh, en]
     const PARAM_HINTS = {
-        'page': '分页 - 当前页码',
-        'pagenum': '分页 - 当前页码',
-        'pagesize': '分页 - 每页数量',
-        'limit': '分页 - 返回数量限制',
-        'offset': '分页 - 数据偏移量',
-        'cursor': '分页 - 游标位置',
-        'sort': '排序字段',
-        'order': '排序方向 (asc/desc)',
-        'orderby': '排序字段',
-        'q': '搜索关键词',
-        'query': '搜索关键词',
-        'search': '搜索关键词',
-        'keyword': '搜索关键词',
-        'filter': '过滤条件',
-        'id': '资源唯一标识符',
-        'uid': '用户 ID',
-        'userid': '用户 ID',
-        'token': '认证令牌',
-        'access_token': 'OAuth 访问令牌',
-        'refresh_token': 'OAuth 刷新令牌',
-        'timestamp': '时间戳',
-        't': '时间戳',
-        'ts': '时间戳',
-        '_': '缓存破坏参数',
-        'callback': 'JSONP 回调函数名',
-        'format': '响应格式 (json/xml)',
-        'lang': '语言代码',
-        'locale': '语言区域设置',
-        'version': 'API 版本',
-        'v': 'API 版本',
-        'sign': '签名参数',
-        'signature': '签名参数',
-        'nonce': '随机数/防重放'
+        'page': ['分页 - 当前页码', 'Pagination - current page'],
+        'pagenum': ['分页 - 当前页码', 'Pagination - page number'],
+        'pagesize': ['分页 - 每页数量', 'Pagination - page size'],
+        'limit': ['分页 - 返回数量限制', 'Pagination - result limit'],
+        'offset': ['分页 - 数据偏移量', 'Pagination - data offset'],
+        'cursor': ['分页 - 游标位置', 'Pagination - cursor position'],
+        'sort': ['排序字段', 'Sort field'],
+        'order': ['排序方向 (asc/desc)', 'Sort direction (asc/desc)'],
+        'orderby': ['排序字段', 'Sort field'],
+        'q': ['搜索关键词', 'Search keyword'],
+        'query': ['搜索关键词', 'Search keyword'],
+        'search': ['搜索关键词', 'Search keyword'],
+        'keyword': ['搜索关键词', 'Search keyword'],
+        'filter': ['过滤条件', 'Filter condition'],
+        'id': ['资源唯一标识符', 'Resource unique ID'],
+        'uid': ['用户 ID', 'User ID'],
+        'userid': ['用户 ID', 'User ID'],
+        'token': ['认证令牌', 'Auth token'],
+        'access_token': ['OAuth 访问令牌', 'OAuth access token'],
+        'refresh_token': ['OAuth 刷新令牌', 'OAuth refresh token'],
+        'timestamp': ['时间戳', 'Timestamp'],
+        't': ['时间戳', 'Timestamp'],
+        'ts': ['时间戳', 'Timestamp'],
+        '_': ['缓存破坏参数', 'Cache buster'],
+        'callback': ['JSONP 回调函数名', 'JSONP callback name'],
+        'format': ['响应格式 (json/xml)', 'Response format (json/xml)'],
+        'lang': ['语言代码', 'Language code'],
+        'locale': ['语言区域设置', 'Language locale'],
+        'version': ['API 版本', 'API version'],
+        'v': ['API 版本', 'API version'],
+        'sign': ['签名参数', 'Signature parameter'],
+        'signature': ['签名参数', 'Signature parameter'],
+        'nonce': ['随机数/防重放', 'Nonce / anti-replay']
     };
 
     // ==================== 选项面板控制 ====================
@@ -530,8 +541,38 @@
                         result.cookies = parseCookies(value);
                     }
                 }
-            } else if (token === '-d' || token === '--data' || token === '--data-raw' || token === '--data-binary' || token === '--data-urlencode') {
-                result.data = tokens[++i] || '';
+            } else if (token === '-d' || token === '--data' || token === '--data-raw' || token === '--data-binary') {
+                // 处理普通 data 参数，多个参数需要拼接
+                const newData = tokens[++i] || '';
+                if (result.data) {
+                    result.data += '&' + newData;
+                } else {
+                    result.data = newData;
+                }
+                if (result.method === 'GET') {
+                    result.method = 'POST';
+                }
+            } else if (token === '--data-urlencode') {
+                // 处理 --data-urlencode 参数
+                // 根据 curl 文档：name=value 形式中，name 不编码，value 编码
+                // 纯 value 形式中，整个值都编码
+                const rawValue = tokens[++i] || '';
+                let encodedPart;
+                const eqIndex = rawValue.indexOf('=');
+                if (eqIndex !== -1) {
+                    const name = rawValue.substring(0, eqIndex);
+                    const value = rawValue.substring(eqIndex + 1);
+                    // name 部分不编码（假设已经是合法的），value 部分编码
+                    encodedPart = name + '=' + encodeURIComponent(value);
+                } else {
+                    // 整个值都要编码
+                    encodedPart = encodeURIComponent(rawValue);
+                }
+                if (result.data) {
+                    result.data += '&' + encodedPart;
+                } else {
+                    result.data = encodedPart;
+                }
                 if (result.method === 'GET') {
                     result.method = 'POST';
                 }
@@ -869,9 +910,10 @@
      */
     function getParamHint(paramName) {
         const lowerName = paramName.toLowerCase();
+        const idx = _curlIsEn() ? 1 : 0;
         for (const [key, hint] of Object.entries(PARAM_HINTS)) {
             if (lowerName === key || lowerName.includes(key)) {
-                return hint;
+                return hint[idx];
             }
         }
         return '';
@@ -991,7 +1033,7 @@
         keys.forEach(key => {
             const value = headers[key];
             const lowerKey = key.toLowerCase();
-            const info = HEADER_DESCRIPTIONS[lowerKey] || { tag: '', desc: '' };
+            const info = getCurlHeaderInfo(lowerKey);
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
@@ -1137,6 +1179,294 @@
     /**
      * 对比两个 cURL 命令
      */
+    // ==================== 多 cURL 对比功能 ====================
+
+    /**
+     * 创建对比编辑器输入框
+     */
+    async function createCompareInput(index) {
+        const container = document.getElementById('compare-inputs-container');
+        if (!container) return null;
+
+        compareEditorCount++;
+        const id = compareEditorCount;
+
+        const card = document.createElement('div');
+        card.className = 'compare-input-card';
+        card.dataset.compareId = id;
+
+        // 使用 DOM API 构建元素避免 innerHTML 安全问题
+        const header = document.createElement('div');
+        header.className = 'compare-input-header';
+
+        // 左侧：折叠按钮 + 标签
+        const leftGroup = document.createElement('div');
+        leftGroup.className = 'compare-input-header-left';
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.className = 'compare-input-toggle';
+        toggleBtn.title = REOT.i18n?.t('tools.curl-converter.collapseTitle') || '折叠';
+        toggleBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+        const label = document.createElement('span');
+        label.className = 'compare-input-label';
+        const numSpan = document.createElement('span');
+        numSpan.className = 'compare-input-number';
+        numSpan.textContent = index;
+        label.appendChild(numSpan);
+        label.appendChild(document.createTextNode(' ' + (REOT.i18n?.t('tools.curl-converter.requestLabel') || '请求 {index}').replace('{index}', index).replace(/^\d+ /, '')));
+
+        leftGroup.appendChild(toggleBtn);
+        leftGroup.appendChild(label);
+
+        // 右侧：删除按钮
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'compare-input-remove';
+        removeBtn.dataset.removeId = id;
+        removeBtn.title = REOT.i18n?.t('tools.curl-converter.removeTitle') || '移除';
+        removeBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
+        header.appendChild(leftGroup);
+        header.appendChild(removeBtn);
+
+        const body = document.createElement('div');
+        body.className = 'compare-input-body';
+        const editorDiv = document.createElement('div');
+        editorDiv.id = 'compare-editor-' + id;
+        editorDiv.className = 'code-editor-container';
+        body.appendChild(editorDiv);
+
+        card.appendChild(header);
+        card.appendChild(body);
+        container.appendChild(card);
+
+        // 创建 CodeMirror 编辑器
+        let editor = null;
+        try {
+            const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            if (REOT.CodeEditor) {
+                editor = await REOT.CodeEditor.create('#compare-editor-' + id, {
+                    language: 'shell',
+                    value: '',
+                    readOnly: false,
+                    theme: theme,
+                    lineWrapping: true,
+                    placeholder: (REOT.i18n?.t('tools.curl-converter.comparePlaceholder') || '粘贴第 {index} 个 cURL 命令...').replace('{index}', index)
+                });
+            }
+        } catch (e) {
+            console.error('Failed to create compare editor:', e);
+        }
+
+        const editorInfo = { id, index, editor, element: card };
+        compareEditors.push(editorInfo);
+
+        updateCompareInputsUI();
+        return editorInfo;
+    }
+
+    /**
+     * 移除对比编辑器
+     */
+    function removeCompareInput(id) {
+        const index = compareEditors.findIndex(e => e.id === id);
+        if (index === -1) return;
+
+        // 至少保留2个
+        if (compareEditors.length <= 2) {
+            REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.minCompareInputs') || '至少需要保留 2 个对比输入框', 'warning');
+            return;
+        }
+
+        const editorInfo = compareEditors[index];
+        if (editorInfo.editor && editorInfo.editor.destroy) {
+            editorInfo.editor.destroy();
+        }
+        editorInfo.element.remove();
+        compareEditors.splice(index, 1);
+
+        // 重新编号
+        reindexCompareInputs();
+        updateCompareInputsUI();
+    }
+
+    /**
+     * 重新编号对比输入框
+     */
+    function reindexCompareInputs() {
+        compareEditors.forEach((editorInfo, idx) => {
+            const newIndex = idx + 1;
+            editorInfo.index = newIndex;
+            const label = editorInfo.element.querySelector('.compare-input-label');
+            if (label) {
+                label.innerHTML = '';
+                const numSpan = document.createElement('span');
+                numSpan.className = 'compare-input-number';
+                numSpan.textContent = newIndex;
+                label.appendChild(numSpan);
+                label.appendChild(document.createTextNode(' ' + (REOT.i18n?.t('tools.curl-converter.requestLabel') || '请求 {index}').replace('{index}', newIndex).replace(/^\d+ /, '')));
+            }
+        });
+    }
+
+    /**
+     * 更新对比输入 UI
+     */
+    function updateCompareInputsUI() {
+        const count = compareEditors.length;
+        const badge = document.getElementById('compare-count-badge');
+        if (badge) {
+            badge.textContent = (REOT.i18n?.t('tools.curl-converter.requestBadge') || '{count} 个请求').replace('{count}', count);
+        }
+
+        // 更新删除按钮状态
+        const canRemove = count > 2;
+        compareEditors.forEach(editorInfo => {
+            const removeBtn = editorInfo.element.querySelector('.compare-input-remove');
+            if (removeBtn) {
+                removeBtn.disabled = !canRemove;
+            }
+        });
+
+        // 更新容器列数样式
+        const container = document.getElementById('compare-inputs-container');
+        if (container) {
+            container.classList.remove('cols-3', 'cols-4', 'cols-5-plus');
+            if (count === 3) {
+                container.classList.add('cols-3');
+            } else if (count === 4) {
+                container.classList.add('cols-4');
+            } else if (count >= 5) {
+                container.classList.add('cols-5-plus');
+            }
+        }
+    }
+
+    /**
+     * 初始化对比编辑器（默认2个）
+     */
+    async function initCompareEditors() {
+        const container = document.getElementById('compare-inputs-container');
+        if (!container || compareEditors.length > 0) return;
+
+        await createCompareInput(1);
+        await createCompareInput(2);
+    }
+
+    /**
+     * 清除所有对比编辑器内容
+     */
+    function clearAllCompareInputs() {
+        compareEditors.forEach(editorInfo => {
+            if (editorInfo.editor) {
+                if (editorInfo.editor.setValue) {
+                    editorInfo.editor.setValue('');
+                } else if (editorInfo.editor.dispatch) {
+                    editorInfo.editor.dispatch({
+                        changes: { from: 0, to: editorInfo.editor.state.doc.length, insert: '' }
+                    });
+                }
+            }
+            // 展开输入框
+            editorInfo.element.classList.remove('collapsed');
+        });
+        // 隐藏结果
+        const result = document.getElementById('compare-result');
+        if (result) result.style.display = 'none';
+    }
+
+    /**
+     * 折叠所有对比编辑器输入框
+     */
+    function collapseAllCompareInputs() {
+        compareEditors.forEach(editorInfo => {
+            editorInfo.element.classList.add('collapsed');
+            const toggleBtn = editorInfo.element.querySelector('.compare-input-toggle');
+            if (toggleBtn) {
+                toggleBtn.title = REOT.i18n?.t('tools.curl-converter.expandTitle') || '展开';
+            }
+        });
+    }
+
+    /**
+     * 多 cURL 对比
+     * @param {string[]} curls - cURL 命令数组
+     * @returns {Object} 对比结果
+     */
+    function compareMultipleCurls(curls) {
+        if (curls.length < 2) {
+            throw new Error(REOT.i18n?.t('tools.curl-converter.minCompareWarning') || '至少需要填写 2 个 cURL 命令');
+        }
+
+        const parsedList = curls.map(curl => parseCurl(curl));
+
+        // 对比结果结构
+        const diff = {
+            urls: parsedList.map((p, i) => ({ index: i + 1, url: p.url, method: p.method })),
+            query: compareMultipleObjects(parsedList.map(p => p.queryParams)),
+            headers: compareMultipleObjects(parsedList.map(p => p.headers)),
+            body: compareMultipleObjects(parsedList.map(p => p.bodyParams)),
+            count: curls.length,
+            stats: { different: 0, same: 0 }
+        };
+
+        // 统计
+        [diff.query, diff.headers, diff.body].forEach(section => {
+            section.forEach(item => {
+                if (item.allSame) {
+                    diff.stats.same++;
+                } else {
+                    diff.stats.different++;
+                }
+            });
+        });
+
+        return diff;
+    }
+
+    /**
+     * 比较多个对象
+     * @param {Object[]} objects - 对象数组
+     */
+    function compareMultipleObjects(objects) {
+        // 收集所有 key
+        const allKeys = new Set();
+        objects.forEach(obj => {
+            if (obj) {
+                Object.keys(obj).forEach(key => allKeys.add(key));
+            }
+        });
+
+        const results = [];
+
+        allKeys.forEach(key => {
+            const values = objects.map(obj => obj?.[key] ?? undefined);
+            const valuesStr = values.map(v => valueToString(v));
+
+            // 检查是否所有值都相同
+            const firstVal = valuesStr[0];
+            const allSame = valuesStr.every(v => v === firstVal);
+
+            results.push({
+                key,
+                values,
+                valuesStr,
+                allSame
+            });
+        });
+
+        // 排序：不同的排前面
+        results.sort((a, b) => {
+            if (a.allSame !== b.allSame) {
+                return a.allSame ? 1 : -1;
+            }
+            return a.key.localeCompare(b.key);
+        });
+
+        return results;
+    }
+
+    // 保留旧的两个 cURL 对比函数用于兼容
     function compareCurls(curl1, curl2) {
         const parsed1 = parseCurl(curl1);
         const parsed2 = parseCurl(curl2);
@@ -1238,8 +1568,282 @@
         return results;
     }
 
+    // 存储当前对比结果用于复制
+    let currentMultiDiff = null;
+
     /**
-     * 渲染对比结果
+     * 渲染多 cURL 对比结果
+     */
+    function renderMultiCompareResult(diff) {
+        currentMultiDiff = diff;
+        const result = document.getElementById('compare-result');
+        result.style.display = 'block';
+
+        // 统计摘要
+        const stats = document.getElementById('diff-stats');
+        stats.innerHTML = '';
+        const differentStat = document.createElement('div');
+        differentStat.className = 'diff-stat changed';
+        const diffValSpan = document.createElement('span');
+        diffValSpan.className = 'stat-value';
+        diffValSpan.textContent = diff.stats.different;
+        const diffLabelSpan = document.createElement('span');
+        diffLabelSpan.className = 'stat-label';
+        diffLabelSpan.textContent = REOT.i18n?.t('tools.curl-converter.diffHasDifference') || '有差异';
+        differentStat.appendChild(diffValSpan);
+        differentStat.appendChild(diffLabelSpan);
+        const sameStat = document.createElement('div');
+        sameStat.className = 'diff-stat same';
+        const sameValSpan = document.createElement('span');
+        sameValSpan.className = 'stat-value';
+        sameValSpan.textContent = diff.stats.same;
+        const sameLabelSpan = document.createElement('span');
+        sameLabelSpan.className = 'stat-label';
+        sameLabelSpan.textContent = REOT.i18n?.t('tools.curl-converter.diffSame') || '完全相同';
+        sameStat.appendChild(sameValSpan);
+        sameStat.appendChild(sameLabelSpan);
+        stats.appendChild(differentStat);
+        stats.appendChild(sameStat);
+
+        // URL 差异
+        const urlContent = document.querySelector('#diff-url .diff-content');
+        urlContent.innerHTML = '';
+        const urlGrid = document.createElement('div');
+        urlGrid.className = 'diff-url-grid';
+
+        // 检查 URL 是否都相同
+        const allUrlsSame = diff.urls.every(u => u.url === diff.urls[0].url);
+
+        diff.urls.forEach((urlInfo, i) => {
+            const item = document.createElement('div');
+            item.className = 'diff-url-item' + (allUrlsSame ? ' url-same' : ' url-different');
+            const labelSpan = document.createElement('span');
+            labelSpan.className = 'url-label';
+            labelSpan.textContent = (REOT.i18n?.t('tools.curl-converter.requestLabel') || '请求 {index}').replace('{index}', urlInfo.index);
+            const valueSpan = document.createElement('span');
+            valueSpan.className = 'url-value clickable-cell';
+            valueSpan.dataset.copy = urlInfo.url || '';
+            valueSpan.title = urlInfo.url || '';
+            valueSpan.textContent = urlInfo.url || '';
+            item.appendChild(labelSpan);
+            item.appendChild(valueSpan);
+            urlGrid.appendChild(item);
+        });
+        urlContent.appendChild(urlGrid);
+
+        // 渲染多列差异表格并添加复制按钮
+        renderMultiDiffTable('#diff-query-table', diff.query, diff.count, 'query');
+        renderMultiDiffTable('#diff-headers-table', diff.headers, diff.count, 'headers');
+        renderMultiDiffTable('#diff-body-table', diff.body, diff.count, 'body');
+
+        // 添加复制JSON按钮到各个section
+        addCopyJsonButtons();
+    }
+
+    /**
+     * 添加复制JSON按钮到差异section
+     */
+    function addCopyJsonButtons() {
+        const sections = [
+            { id: 'diff-query', type: 'query', label: REOT.i18n?.t('tools.curl-converter.sectionQueryParams') || '查询参数' },
+            { id: 'diff-headers', type: 'headers', label: REOT.i18n?.t('tools.curl-converter.sectionHeaders') || '请求头' },
+            { id: 'diff-body', type: 'body', label: REOT.i18n?.t('tools.curl-converter.sectionBody') || '请求体' }
+        ];
+
+        sections.forEach(section => {
+            const sectionEl = document.getElementById(section.id);
+            if (!sectionEl) return;
+
+            const h5 = sectionEl.querySelector('h5');
+            if (!h5) return;
+
+            // 检查是否已有按钮容器
+            let btnContainer = sectionEl.querySelector('.diff-section-actions');
+            if (!btnContainer) {
+                // 创建标题和按钮的容器
+                const headerWrapper = document.createElement('div');
+                headerWrapper.className = 'diff-section-header';
+
+                // 移动h5到容器中
+                h5.parentNode.insertBefore(headerWrapper, h5);
+                headerWrapper.appendChild(h5);
+
+                // 创建按钮容器
+                btnContainer = document.createElement('div');
+                btnContainer.className = 'diff-section-actions';
+                headerWrapper.appendChild(btnContainer);
+            } else {
+                btnContainer.innerHTML = '';
+            }
+
+            // 复制不同参数按钮
+            const copyDiffBtn = document.createElement('button');
+            copyDiffBtn.className = 'btn btn--sm btn--outline';
+            copyDiffBtn.dataset.copyType = section.type;
+            copyDiffBtn.dataset.copyMode = 'different';
+            copyDiffBtn.textContent = REOT.i18n?.t('tools.curl-converter.copyDiff') || '复制差异';
+            copyDiffBtn.title = REOT.i18n?.t('tools.curl-converter.copyDiffTitle') || '复制有差异的参数为 JSON';
+            btnContainer.appendChild(copyDiffBtn);
+
+            // 复制全部按钮
+            const copyAllBtn = document.createElement('button');
+            copyAllBtn.className = 'btn btn--sm btn--outline';
+            copyAllBtn.dataset.copyType = section.type;
+            copyAllBtn.dataset.copyMode = 'all';
+            copyAllBtn.textContent = REOT.i18n?.t('tools.curl-converter.copyAll') || '复制全部';
+            copyAllBtn.title = REOT.i18n?.t('tools.curl-converter.copyAllTitle') || '复制全部参数为 JSON';
+            btnContainer.appendChild(copyAllBtn);
+        });
+    }
+
+    /**
+     * 复制差异参数为JSON
+     */
+    function copyDiffAsJson(type, mode) {
+        if (!currentMultiDiff) {
+            REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.noCopyData') || '没有可复制的数据', 'warning');
+            return;
+        }
+
+        let items = currentMultiDiff[type];
+        if (!items || items.length === 0) {
+            REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.noCopyData') || '没有可复制的数据', 'warning');
+            return;
+        }
+
+        // 根据模式过滤
+        if (mode === 'different') {
+            items = items.filter(item => !item.allSame);
+        }
+
+        if (items.length === 0) {
+            REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.noDiffData') || '没有差异数据', 'info');
+            return;
+        }
+
+        // 构建每个请求的参数对象
+        const result = {};
+        const requestKeyPrefix = (REOT.i18n?.t('tools.curl-converter.requestLabel') || '请求 {index}').replace(' {index}', '');
+        for (let i = 0; i < currentMultiDiff.count; i++) {
+            result[requestKeyPrefix + (i + 1)] = {};
+        }
+
+        items.forEach(item => {
+            item.values.forEach((val, i) => {
+                if (val !== undefined && val !== '') {
+                    result[requestKeyPrefix + (i + 1)][item.key] = val;
+                }
+            });
+        });
+
+        const jsonStr = JSON.stringify(result, null, 2);
+        REOT.utils?.copyToClipboard(jsonStr);
+        REOT.utils?.showNotification((REOT.i18n?.t('tools.curl-converter.copiedParams') || '已复制 {count} 个参数').replace('{count}', items.length), 'success');
+    }
+
+    /**
+     * 渲染多列差异表格
+     */
+    function renderMultiDiffTable(tableSelector, items, count, type) {
+        const table = document.querySelector(tableSelector);
+        if (!table) return;
+
+        table.classList.add('multi-compare');
+
+        // 检查是否需要横向滚动提示
+        const container = table.closest('.diff-table-container');
+        if (container) {
+            // 延迟检查，等待表格渲染完成
+            setTimeout(() => {
+                if (container.scrollWidth > container.clientWidth) {
+                    container.classList.add('scrollable');
+                } else {
+                    container.classList.remove('scrollable');
+                }
+            }, 100);
+        }
+
+        const thead = table.querySelector('thead');
+        const tbody = table.querySelector('tbody');
+        thead.innerHTML = '';
+        tbody.innerHTML = '';
+
+        // 创建表头
+        const headerRow = document.createElement('tr');
+        const keyTh = document.createElement('th');
+        keyTh.textContent = REOT.i18n?.t('tools.curl-converter.diffParamName') || '参数名';
+        headerRow.appendChild(keyTh);
+
+        for (let i = 1; i <= count; i++) {
+            const th = document.createElement('th');
+            th.className = 'value-col';
+            th.textContent = (REOT.i18n?.t('tools.curl-converter.requestLabel') || '请求 {index}').replace('{index}', i);
+            headerRow.appendChild(th);
+        }
+
+        const statusTh = document.createElement('th');
+        statusTh.textContent = REOT.i18n?.t('tools.curl-converter.diffStatus') || '状态';
+        headerRow.appendChild(statusTh);
+        thead.appendChild(headerRow);
+
+        // 空数据提示
+        if (items.length === 0) {
+            const emptyRow = document.createElement('tr');
+            const emptyTd = document.createElement('td');
+            emptyTd.colSpan = count + 2;
+            emptyTd.style.textAlign = 'center';
+            emptyTd.style.color = 'var(--text-muted)';
+            emptyTd.textContent = REOT.i18n?.t('tools.curl-converter.diffNoData') || '无数据';
+            emptyRow.appendChild(emptyTd);
+            tbody.appendChild(emptyRow);
+            return;
+        }
+
+        // 渲染数据行
+        const maxDisplayLen = 150;
+        items.forEach(item => {
+            const tr = document.createElement('tr');
+            tr.className = item.allSame ? 'diff-same' : 'diff-changed';
+
+            // 参数名列
+            const keyTd = document.createElement('td');
+            keyTd.className = 'diff-key clickable-cell';
+            keyTd.dataset.copy = item.key;
+            keyTd.title = item.key;
+            keyTd.textContent = item.key;
+            tr.appendChild(keyTd);
+
+            // 各请求的值列
+            item.valuesStr.forEach((valStr, i) => {
+                const valTd = document.createElement('td');
+                valTd.className = 'diff-value value-col clickable-cell';
+                valTd.dataset.copy = valStr;
+                valTd.title = valStr;
+                const displayVal = valStr.length > maxDisplayLen ? valStr.substring(0, maxDisplayLen) + '...' : valStr;
+                valTd.textContent = displayVal;
+
+                // 如果不同，高亮显示
+                if (!item.allSame && valStr !== item.valuesStr[0]) {
+                    valTd.style.background = 'rgba(245, 158, 11, 0.15)';
+                }
+                tr.appendChild(valTd);
+            });
+
+            // 状态列
+            const statusTd = document.createElement('td');
+            statusTd.className = 'diff-status';
+            const badge = document.createElement('span');
+            badge.className = 'status-badge ' + (item.allSame ? 'same' : 'changed');
+            badge.textContent = item.allSame ? (REOT.i18n?.t('tools.curl-converter.diffStatusSame') || '相同') : (REOT.i18n?.t('tools.curl-converter.diffStatusDifferent') || '不同');
+            statusTd.appendChild(badge);
+            tr.appendChild(statusTd);
+
+            tbody.appendChild(tr);
+        });
+    }
+
+    /**
+     * 渲染对比结果（兼容旧版两个 cURL 对比）
      */
     function renderCompareResult(diff) {
         const result = document.getElementById('compare-result');
@@ -1247,73 +1851,118 @@
 
         // 统计摘要
         const stats = document.getElementById('diff-stats');
-        stats.innerHTML = `
-            <div class="diff-stat changed">
-                <span class="stat-value">${diff.stats.changed}</span>
-                <span class="stat-label">已改变</span>
-            </div>
-            <div class="diff-stat added">
-                <span class="stat-value">${diff.stats.added}</span>
-                <span class="stat-label">新增</span>
-            </div>
-            <div class="diff-stat removed">
-                <span class="stat-value">${diff.stats.removed}</span>
-                <span class="stat-label">移除</span>
-            </div>
-            <div class="diff-stat same">
-                <span class="stat-value">${diff.stats.same}</span>
-                <span class="stat-label">相同</span>
-            </div>
-        `;
+        stats.innerHTML = '';
+        const statItems = [
+            { key: 'changed', value: diff.stats.changed, label: REOT.i18n?.t('tools.curl-converter.diffChanged') || '已改变' },
+            { key: 'added', value: diff.stats.added, label: REOT.i18n?.t('tools.curl-converter.diffAdded') || '新增' },
+            { key: 'removed', value: diff.stats.removed, label: REOT.i18n?.t('tools.curl-converter.diffRemoved') || '移除' },
+            { key: 'same', value: diff.stats.same, label: REOT.i18n?.t('tools.curl-converter.statusSame') || '相同' }
+        ];
+        statItems.forEach(item => {
+            const statDiv = document.createElement('div');
+            statDiv.className = 'diff-stat ' + item.key;
+            const valSpan = document.createElement('span');
+            valSpan.className = 'stat-value';
+            valSpan.textContent = item.value;
+            const labelSpan = document.createElement('span');
+            labelSpan.className = 'stat-label';
+            labelSpan.textContent = item.label;
+            statDiv.appendChild(valSpan);
+            statDiv.appendChild(labelSpan);
+            stats.appendChild(statDiv);
+        });
 
         // URL 差异
         const urlContent = document.querySelector('#diff-url .diff-content');
+        urlContent.innerHTML = '';
         if (diff.url.status !== 'same') {
-            urlContent.innerHTML = `
-                <div style="color: #ef4444;">- ${escapeHtml(diff.url.val1 || '(空)')}</div>
-                <div style="color: #10b981;">+ ${escapeHtml(diff.url.val2 || '(空)')}</div>
-            `;
+            const div1 = document.createElement('div');
+            div1.style.color = '#ef4444';
+            div1.textContent = '- ' + (diff.url.val1 || (REOT.i18n?.t('tools.curl-converter.urlEmpty') || '(空)'));
+            const div2 = document.createElement('div');
+            div2.style.color = '#10b981';
+            div2.textContent = '+ ' + (diff.url.val2 || (REOT.i18n?.t('tools.curl-converter.urlEmpty') || '(空)'));
+            urlContent.appendChild(div1);
+            urlContent.appendChild(div2);
         } else {
-            urlContent.innerHTML = `<div style="color: var(--text-muted);">URL 相同</div>`;
+            const div = document.createElement('div');
+            div.style.color = 'var(--text-muted)';
+            div.textContent = REOT.i18n?.t('tools.curl-converter.urlSame') || 'URL 相同';
+            urlContent.appendChild(div);
         }
 
-        // 渲染差异表格
-        renderDiffTable('#diff-query tbody', diff.query);
-        renderDiffTable('#diff-headers tbody', diff.headers);
-        renderDiffTable('#diff-body tbody', diff.body);
+        // 渲染差异表格（转换为多列格式）
+        const convertToMulti = (items) => items.map(item => ({
+            key: item.key,
+            values: [item.val1, item.val2],
+            valuesStr: [valueToString(item.val1), valueToString(item.val2)],
+            allSame: item.status === 'same'
+        }));
+
+        renderMultiDiffTable('#diff-query-table', convertToMulti(diff.query), 2);
+        renderMultiDiffTable('#diff-headers-table', convertToMulti(diff.headers), 2);
+        renderMultiDiffTable('#diff-body-table', convertToMulti(diff.body), 2);
     }
 
     /**
-     * 渲染差异表格
+     * 渲染差异表格（旧版，保留兼容）
      */
     function renderDiffTable(selector, items) {
         const tbody = document.querySelector(selector);
+        if (!tbody) return;
         tbody.innerHTML = '';
 
         if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">无数据</td></tr>';
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 4;
+            td.style.textAlign = 'center';
+            td.style.color = 'var(--text-muted)';
+            td.textContent = REOT.i18n?.t('tools.curl-converter.diffNoData') || '无数据';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
         }
 
+        const maxDisplayLen = 200;
         items.forEach(item => {
             const tr = document.createElement('tr');
-            tr.className = `diff-${item.status}`;
+            tr.className = 'diff-' + item.status;
 
-            // 使用 valueToString 正确处理复杂值
             const val1Str = valueToString(item.val1);
             const val2Str = valueToString(item.val2);
-
-            // 截断过长的值用于显示
-            const maxDisplayLen = 200;
             const val1Display = val1Str.length > maxDisplayLen ? val1Str.substring(0, maxDisplayLen) + '...' : val1Str;
             const val2Display = val2Str.length > maxDisplayLen ? val2Str.substring(0, maxDisplayLen) + '...' : val2Str;
 
-            tr.innerHTML = `
-                <td class="diff-key clickable-cell" data-copy="${escapeHtml(item.key)}" title="${escapeHtml(item.key)}">${escapeHtml(item.key)}</td>
-                <td class="diff-value clickable-cell" data-copy="${escapeHtml(val1Str)}" title="${escapeHtml(val1Str)}">${escapeHtml(val1Display)}</td>
-                <td class="diff-value clickable-cell" data-copy="${escapeHtml(val2Str)}" title="${escapeHtml(val2Str)}">${escapeHtml(val2Display)}</td>
-                <td class="diff-status"><span class="status-badge ${item.status}">${getStatusText(item.status)}</span></td>
-            `;
+            const keyTd = document.createElement('td');
+            keyTd.className = 'diff-key clickable-cell';
+            keyTd.dataset.copy = item.key;
+            keyTd.title = item.key;
+            keyTd.textContent = item.key;
+
+            const val1Td = document.createElement('td');
+            val1Td.className = 'diff-value clickable-cell';
+            val1Td.dataset.copy = val1Str;
+            val1Td.title = val1Str;
+            val1Td.textContent = val1Display;
+
+            const val2Td = document.createElement('td');
+            val2Td.className = 'diff-value clickable-cell';
+            val2Td.dataset.copy = val2Str;
+            val2Td.title = val2Str;
+            val2Td.textContent = val2Display;
+
+            const statusTd = document.createElement('td');
+            statusTd.className = 'diff-status';
+            const badge = document.createElement('span');
+            badge.className = 'status-badge ' + item.status;
+            badge.textContent = getStatusText(item.status);
+            statusTd.appendChild(badge);
+
+            tr.appendChild(keyTd);
+            tr.appendChild(val1Td);
+            tr.appendChild(val2Td);
+            tr.appendChild(statusTd);
             tbody.appendChild(tr);
         });
     }
@@ -1323,10 +1972,10 @@
      */
     function getStatusText(status) {
         const texts = {
-            added: '新增',
-            removed: '移除',
-            changed: '改变',
-            same: '相同'
+            added: REOT.i18n?.t('tools.curl-converter.statusAdded') || '新增',
+            removed: REOT.i18n?.t('tools.curl-converter.statusRemoved') || '移除',
+            changed: REOT.i18n?.t('tools.curl-converter.statusChanged') || '改变',
+            same: REOT.i18n?.t('tools.curl-converter.statusSame') || '相同'
         };
         return texts[status] || status;
     }
@@ -1374,12 +2023,12 @@
         const parsed = parseCurl(curlCommand);
 
         if (!parsed.url) {
-            throw new Error('未找到有效的 URL');
+            throw new Error(REOT.i18n?.t('tools.curl-converter.errorNoUrl') || '未找到有效的 URL');
         }
 
         // 检查生成器模块是否已加载
         if (!window.CurlGenerators || !window.CurlGenerators.generateCode) {
-            throw new Error('代码生成器模块未加载，请刷新页面重试');
+            throw new Error(REOT.i18n?.t('tools.curl-converter.errorGeneratorNotLoaded') || '代码生成器模块未加载，请刷新页面重试');
         }
 
         // 获取选项（如未传入则从 UI 读取）
@@ -1543,7 +2192,7 @@
                     readOnly: false,
                     theme: theme,
                     lineWrapping: true,
-                    placeholder: '粘贴 cURL 命令...'
+                    placeholder: REOT.i18n?.t('tools.curl-converter.inputPlaceholder') || '粘贴 cURL 命令...'
                 });
             }
 
@@ -1558,27 +2207,9 @@
                 });
             }
 
-            // 对比页面的编辑器 (使用 shell 语法高亮)
-            if (document.getElementById('compare-editor-1')) {
-                compareEditor1 = await REOT.CodeEditor.create('#compare-editor-1', {
-                    language: 'shell',
-                    value: '',
-                    readOnly: false,
-                    theme: theme,
-                    lineWrapping: true,
-                    placeholder: '粘贴第一个 cURL 命令...'
-                });
-            }
-
-            if (document.getElementById('compare-editor-2')) {
-                compareEditor2 = await REOT.CodeEditor.create('#compare-editor-2', {
-                    language: 'shell',
-                    value: '',
-                    readOnly: false,
-                    theme: theme,
-                    lineWrapping: true,
-                    placeholder: '粘贴第二个 cURL 命令...'
-                });
+            // 对比页面的编辑器 (动态创建)
+            if (document.getElementById('compare-inputs-container')) {
+                await initCompareEditors();
             }
 
             // 代码生成页面的输入编辑器 (使用 shell 语法高亮)
@@ -1589,7 +2220,7 @@
                     readOnly: false,
                     theme: theme,
                     lineWrapping: true,
-                    placeholder: '粘贴 cURL 命令...'
+                    placeholder: REOT.i18n?.t('tools.curl-converter.inputPlaceholder') || '粘贴 cURL 命令...'
                 });
             }
 
@@ -1659,14 +2290,14 @@
         if (target.id === 'parse-btn' || target.closest('#parse-btn')) {
             const input = getEditorValue(inputEditor, 'input');
             if (!input.trim()) {
-                REOT.utils?.showNotification('请输入 cURL 命令', 'warning');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.errorEmpty') || '请输入 cURL 命令', 'warning');
                 return;
             }
             try {
                 const parsed = parseCurl(input);
-                if (!parsed.url) throw new Error('未找到有效的 URL');
+                if (!parsed.url) throw new Error(REOT.i18n?.t('tools.curl-converter.errorNoUrl') || '未找到有效的 URL');
                 renderParseResult(parsed);
-                REOT.utils?.showNotification('解析成功', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.parseSuccess') || '解析成功', 'success');
             } catch (error) {
                 REOT.utils?.showNotification(error.message, 'error');
             }
@@ -1692,7 +2323,7 @@
             const json = copyAsJson(dataTarget);
             if (json) {
                 await REOT.utils?.copyToClipboard(json);
-                REOT.utils?.showNotification('已复制 JSON', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.copiedJson') || '已复制 JSON', 'success');
             }
         }
 
@@ -1702,7 +2333,7 @@
             const str = copyAsString(dataTarget);
             if (str) {
                 await REOT.utils?.copyToClipboard(str);
-                REOT.utils?.showNotification('已复制', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('common.copied') || '已复制', 'success');
             }
         }
 
@@ -1719,42 +2350,142 @@
             const curl = getEditorValue(exportedCurlEditor, 'exported-curl');
             if (curl) {
                 await REOT.utils?.copyToClipboard(curl);
-                REOT.utils?.showNotification('已复制 cURL 命令', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.copiedCurl') || '已复制 cURL 命令', 'success');
             }
+        }
+
+        // 添加对比输入框按钮
+        if (target.id === 'add-compare-btn' || target.closest('#add-compare-btn')) {
+            const newIndex = compareEditors.length + 1;
+            await createCompareInput(newIndex);
+            REOT.utils?.showNotification((REOT.i18n?.t('tools.curl-converter.addedCompareInput') || '已添加第 {index} 个对比输入').replace('{index}', newIndex), 'success');
+            return;
+        }
+
+        // 移除对比输入框按钮
+        const removeBtn = target.closest('.compare-input-remove');
+        if (removeBtn) {
+            const removeId = parseInt(removeBtn.dataset.removeId);
+            if (removeId) {
+                removeCompareInput(removeId);
+            }
+            return;
+        }
+
+        // 展开/折叠对比输入框
+        const toggleBtn = target.closest('.compare-input-toggle');
+        if (toggleBtn) {
+            const card = toggleBtn.closest('.compare-input-card');
+            if (card) {
+                card.classList.toggle('collapsed');
+                const isCollapsed = card.classList.contains('collapsed');
+                toggleBtn.title = isCollapsed ? (REOT.i18n?.t('tools.curl-converter.expandTitle') || '展开') : (REOT.i18n?.t('tools.curl-converter.collapseTitle') || '折叠');
+                toggleBtn.querySelector('svg').style.transform = isCollapsed ? 'rotate(-90deg)' : '';
+            }
+            return;
+        }
+
+        // 复制差异参数为JSON按钮
+        if (target.dataset.copyType && target.dataset.copyMode) {
+            copyDiffAsJson(target.dataset.copyType, target.dataset.copyMode);
+            return;
+        }
+        const copyJsonBtn = target.closest('[data-copy-type][data-copy-mode]');
+        if (copyJsonBtn) {
+            copyDiffAsJson(copyJsonBtn.dataset.copyType, copyJsonBtn.dataset.copyMode);
+            return;
+        }
+
+        // 清除全部按钮
+        if (target.id === 'compare-clear-btn' || target.closest('#compare-clear-btn')) {
+            clearAllCompareInputs();
+            REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.clearedAll') || '已清除全部内容', 'success');
+            return;
         }
 
         // 对比按钮
         if (target.id === 'compare-btn' || target.closest('#compare-btn')) {
-            const curl1 = getEditorValue(compareEditor1, 'compare-input-1');
-            const curl2 = getEditorValue(compareEditor2, 'compare-input-2');
+            // 收集所有 cURL 输入
+            const curls = [];
+            let hasEmpty = false;
 
-            if (!curl1.trim() || !curl2.trim()) {
-                REOT.utils?.showNotification('请输入两个 cURL 命令', 'warning');
+            compareEditors.forEach(editorInfo => {
+                let value = '';
+                if (editorInfo.editor) {
+                    if (editorInfo.editor.getValue) {
+                        value = editorInfo.editor.getValue();
+                    } else if (editorInfo.editor.state) {
+                        value = editorInfo.editor.state.doc.toString();
+                    }
+                }
+                if (!value.trim()) {
+                    hasEmpty = true;
+                } else {
+                    curls.push(value);
+                }
+            });
+
+            if (curls.length < 2) {
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.minCompareWarning') || '至少需要填写 2 个 cURL 命令', 'warning');
                 return;
             }
 
+            if (hasEmpty && curls.length < compareEditors.length) {
+                // 有空的输入框，但有足够的非空输入
+                REOT.utils?.showNotification((REOT.i18n?.t('tools.curl-converter.comparePartialEmpty') || '部分输入框为空，将只对比已填写的 {count} 个请求').replace('{count}', curls.length), 'info');
+            }
+
             try {
-                const diff = compareCurls(curl1, curl2);
-                renderCompareResult(diff);
-                REOT.utils?.showNotification('对比完成', 'success');
+                const diff = compareMultipleCurls(curls);
+                renderMultiCompareResult(diff);
+                // 对比完成后折叠所有输入框
+                collapseAllCompareInputs();
+                REOT.utils?.showNotification((REOT.i18n?.t('tools.curl-converter.compareSuccess') || '对比完成，共 {count} 个请求').replace('{count}', curls.length), 'success');
             } catch (error) {
                 REOT.utils?.showNotification(error.message, 'error');
             }
+            return;
         }
 
         // 对比示例按钮
         if (target.id === 'compare-sample-btn' || target.closest('#compare-sample-btn')) {
-            setEditorValue(compareEditor1, 'compare-input-1', SAMPLE_COMPARE_1);
-            setEditorValue(compareEditor2, 'compare-input-2', SAMPLE_COMPARE_2);
-            const diff = compareCurls(SAMPLE_COMPARE_1, SAMPLE_COMPARE_2);
-            renderCompareResult(diff);
+            // 确保至少有2个输入框
+            while (compareEditors.length < 2) {
+                await createCompareInput(compareEditors.length + 1);
+            }
+
+            // 设置示例值
+            if (compareEditors[0] && compareEditors[0].editor) {
+                if (compareEditors[0].editor.setValue) {
+                    compareEditors[0].editor.setValue(SAMPLE_COMPARE_1);
+                } else if (compareEditors[0].editor.dispatch) {
+                    compareEditors[0].editor.dispatch({
+                        changes: { from: 0, to: compareEditors[0].editor.state.doc.length, insert: SAMPLE_COMPARE_1 }
+                    });
+                }
+            }
+            if (compareEditors[1] && compareEditors[1].editor) {
+                if (compareEditors[1].editor.setValue) {
+                    compareEditors[1].editor.setValue(SAMPLE_COMPARE_2);
+                } else if (compareEditors[1].editor.dispatch) {
+                    compareEditors[1].editor.dispatch({
+                        changes: { from: 0, to: compareEditors[1].editor.state.doc.length, insert: SAMPLE_COMPARE_2 }
+                    });
+                }
+            }
+
+            const diff = compareMultipleCurls([SAMPLE_COMPARE_1, SAMPLE_COMPARE_2]);
+            renderMultiCompareResult(diff);
+            // 对比完成后折叠所有输入框
+            collapseAllCompareInputs();
+            return;
         }
 
         // 代码生成按钮
         if (target.id === 'gen-code-btn' || target.closest('#gen-code-btn')) {
             const input = getEditorValue(genInputEditor, 'gen-input');
             if (!input.trim()) {
-                REOT.utils?.showNotification('请输入 cURL 命令', 'warning');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.errorEmpty') || '请输入 cURL 命令', 'warning');
                 return;
             }
             const selectEl = document.getElementById('code-language-select');
@@ -1771,9 +2502,9 @@
                 await recreateCodeOutputEditor(language);
                 const code = await generateCode(input, language);
                 setEditorValue(codeOutputEditor, 'code-output', code);
-                REOT.utils?.showNotification('代码生成成功', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.codeGenSuccess') || '代码生成成功', 'success');
             } catch (error) {
-                setEditorValue(codeOutputEditor, 'code-output', '错误: ' + error.message);
+                setEditorValue(codeOutputEditor, 'code-output', (REOT.i18n?.t('tools.curl-converter.errorPrefix') || '错误: ') + error.message);
                 REOT.utils?.showNotification(error.message, 'error');
             }
             return;
@@ -1799,7 +2530,7 @@
             const code = getEditorValue(codeOutputEditor, 'code-output');
             if (code) {
                 await REOT.utils?.copyToClipboard(code);
-                REOT.utils?.showNotification('代码已复制', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.copiedCode') || '代码已复制', 'success');
             }
             return;
         }
@@ -1808,7 +2539,7 @@
         if (target.id === 'save-code-btn' || target.closest('#save-code-btn')) {
             const code = getEditorValue(codeOutputEditor, 'code-output');
             if (!code || !code.trim()) {
-                REOT.utils?.showNotification('没有可保存的代码', 'warning');
+                REOT.utils?.showNotification(REOT.i18n?.t('tools.curl-converter.noCodeToSave') || '没有可保存的代码', 'warning');
                 return;
             }
 
@@ -1830,7 +2561,7 @@
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
 
-            REOT.utils?.showNotification('代码已保存: ' + filename, 'success');
+            REOT.utils?.showNotification((REOT.i18n?.t('tools.curl-converter.codeSaved') || '代码已保存: {filename}').replace('{filename}', filename), 'success');
             return;
         }
 
@@ -1855,7 +2586,7 @@
                 // 添加复制成功的视觉反馈
                 clickableCell.classList.add('copied');
                 setTimeout(() => clickableCell.classList.remove('copied'), 500);
-                REOT.utils?.showNotification('已复制', 'success');
+                REOT.utils?.showNotification(REOT.i18n?.t('common.copied') || '已复制', 'success');
             }
         }
     });
@@ -1883,7 +2614,7 @@
                     const code = await generateCode(input, language);
                     setEditorValue(codeOutputEditor, 'code-output', code);
                 } catch (error) {
-                    setEditorValue(codeOutputEditor, 'code-output', '错误: ' + error.message);
+                    setEditorValue(codeOutputEditor, 'code-output', (REOT.i18n?.t('tools.curl-converter.errorPrefix') || '错误: ') + error.message);
                 }
             }
         }
@@ -1902,7 +2633,7 @@
                     const code = await generateCode(input, language);
                     setEditorValue(codeOutputEditor, 'code-output', code);
                 } catch (error) {
-                    setEditorValue(codeOutputEditor, 'code-output', '错误: ' + error.message);
+                    setEditorValue(codeOutputEditor, 'code-output', (REOT.i18n?.t('tools.curl-converter.errorPrefix') || '错误: ') + error.message);
                 }
             }
         }
@@ -1929,13 +2660,31 @@
         }
     });
 
+    // 支持 Shift+滚轮 横向滚动差异表格
+    document.addEventListener('wheel', (e) => {
+        if (!e.shiftKey) return;
+
+        const container = e.target.closest('.diff-table-container');
+        if (!container) return;
+
+        // 检查是否有横向滚动空间
+        if (container.scrollWidth > container.clientWidth) {
+            e.preventDefault();
+            container.scrollLeft += e.deltaY;
+        }
+    }, { passive: false });
+
     // 导出工具函数
     window.CurlConverterTool = {
         parseCurl,
         generateCode,
         compareCurls,
+        compareMultipleCurls,
         inferDataType,
         initializeEditors,
+        initCompareEditors,
+        createCompareInput,
+        removeCompareInput,
         detectShellType,
         SHELL_TYPES
     };
